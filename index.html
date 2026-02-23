@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Upload + Comptes + Admin</title>
+<style>
+    body { font-family: Arial; padding: 20px; }
+    .admin, .userBox { border: 1px solid #aaa; padding: 15px; margin-top: 20px; }
+    button { padding: 6px 12px; cursor: pointer; margin-left: 5px; }
+</style>
+</head>
+<body>
+
+<h1>Espace Utilisateur</h1>
+
+<!-- Zone de création + connexion -->
+<div id="authBox">
+    <h3>Créer un compte</h3>
+    <input type="text" id="newUser" placeholder="Nom d'utilisateur">
+    <input type="password" id="newPass" placeholder="Mot de passe">
+    <button onclick="createAccount()">Créer</button>
+    <p id="createMsg"></p>
+
+    <h3>Connexion</h3>
+    <input type="text" id="loginUser" placeholder="Nom d'utilisateur">
+    <input type="password" id="loginPass" placeholder="Mot de passe">
+    <button onclick="loginUser()">Connexion</button>
+    <p id="loginUserMsg"></p>
+</div>
+
+<!-- Zone utilisateur connecté -->
+<div id="userPanel" style="display:none;">
+    <p>Connecté en tant que <b id="usernameDisplay"></b></p>
+    <button onclick="logoutUser()">Déconnexion</button>
+
+    <h2>Envoyer un fichier</h2>
+    <input type="file" id="fileInput">
+    <button onclick="uploadFile()">Envoyer</button>
+    <p id="uploadMsg"></p>
+</div>
+
+<h2>Fichiers publiés</h2>
+<ul id="publicList"></ul>
+
+<!-- Zone Admin -->
+<div class="admin">
+    <h2>Admin</h2>
+
+    <div id="loginBox">
+        <input type="password" id="adminPass" placeholder="Mot de passe admin">
+        <button onclick="login()">Connexion</button>
+        <p id="loginMsg"></p>
+    </div>
+
+    <div id="adminPanel" style="display:none;">
+        <p>Connecté en admin</p>
+        <button onclick="logout()">Déconnexion</button>
+
+        <h3>Fichiers en attente</h3>
+        <ul id="pendingList"></ul>
+    </div>
+</div>
+
+<script>
+// ----------------------
+// Données
+// ----------------------
+let pending = [];
+let published = [];
+let users = JSON.parse(localStorage.getItem("users") || "[]");
+let currentUser = null;
+
+// ----------------------
+// Mot de passe admin
+// ----------------------
+const ADMIN_PASS = "zozbrios";
+
+// ----------------------
+// Création de compte
+// ----------------------
+function createAccount() {
+    const u = document.getElementById("newUser").value;
+    const p = document.getElementById("newPass").value;
+
+    if (!u || !p) {
+        document.getElementById("createMsg").textContent = "Veuillez remplir tous les champs.";
+        return;
+    }
+
+    if (users.find(x => x.user === u)) {
+        document.getElementById("createMsg").textContent = "Ce nom d'utilisateur existe déjà.";
+        return;
+    }
+
+    users.push({ user: u, pass: p });
+    localStorage.setItem("users", JSON.stringify(users));
+
+    document.getElementById("createMsg").textContent = "Compte créé avec succès.";
+}
+
+// ----------------------
+// Connexion utilisateur
+// ----------------------
+function loginUser() {
+    const u = document.getElementById("loginUser").value;
+    const p = document.getElementById("loginPass").value;
+
+    const found = users.find(x => x.user === u && x.pass === p);
+
+    if (!found) {
+        document.getElementById("loginUserMsg").textContent = "Identifiants incorrects.";
+        return;
+    }
+
+    currentUser = u;
+    document.getElementById("usernameDisplay").textContent = u;
+
+    document.getElementById("authBox").style.display = "none";
+    document.getElementById("userPanel").style.display = "block";
+}
+
+// ----------------------
+// Déconnexion utilisateur
+// ----------------------
+function logoutUser() {
+    currentUser = null;
+    document.getElementById("authBox").style.display = "block";
+    document.getElementById("userPanel").style.display = "none";
+}
+
+// ----------------------
+// Upload
+// ----------------------
+function uploadFile() {
+    if (!currentUser) {
+        document.getElementById("uploadMsg").textContent = "Vous devez être connecté.";
+        return;
+    }
+
+    const file = document.getElementById("fileInput").files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+        pending.push({ name: file.name, data: reader.result });
+        loadPending();
+        document.getElementById("uploadMsg").textContent = "Fichier envoyé en attente de validation.";
+    };
+    reader.readAsDataURL(file);
+}
+
+// ----------------------
+// Affichage public
+// ----------------------
+function loadPublic() {
+    const list = document.getElementById("publicList");
+    list.innerHTML = "";
+    published.forEach(f => {
+        list.innerHTML += `<li><a href="${f.data}" target="_blank">${f.name}</a></li>`;
+    });
+}
+
+// ----------------------
+// Connexion admin
+// ----------------------
+function login() {
+    const pass = document.getElementById("adminPass").value;
+    if (pass === ADMIN_PASS) {
+        document.getElementById("loginBox").style.display = "none";
+        document.getElementById("adminPanel").style.display = "block";
+        loadPending();
+    } else {
+        document.getElementById("loginMsg").textContent = "Mot de passe incorrect.";
+    }
+}
+
+function logout() {
+    document.getElementById("adminPanel").style.display = "none";
+    document.getElementById("loginBox").style.display = "block";
+}
+
+// ----------------------
+// Fichiers en attente
+// ----------------------
+function loadPending() {
+    const list = document.getElementById("pendingList");
+    list.innerHTML = "";
+
+    pending.forEach((f, i) => {
+        list.innerHTML += `
+            <li>
+                <a href="${f.data}" target="_blank">${f.name}</a>
+                <button onclick="approve(${i})">Valider</button>
+                <button onclick="reject(${i})">Refuser</button>
+            </li>`;
+    });
+}
+
+// ----------------------
+// Valider / Refuser
+// ----------------------
+function approve(i) {
+    published.push(pending[i]);
+    pending.splice(i, 1);
+    loadPending();
+    loadPublic();
+}
+
+function reject(i) {
+    pending.splice(i, 1);
+    loadPending();
+}
+</script>
+
+</body>
+</html>
